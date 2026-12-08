@@ -143,9 +143,9 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
     // Motion (scroll reveals) is loaded on the home page only, keeping other pages light on 3G.
     <MotionProvider>
       <div className="page-full">
-        {/* 1. Hero carousel (sits under the transparent navbar) */}
+        {/* 1. Sticky reveal hero (sits under the transparent navbar) */}
         <div className="relative -mt-16 overflow-hidden pt-16">
-          <HeroCarousel slides={slides} labels={L.carousel} lang={lang} />
+          <HeroCarousel slides={slides} labels={L.carousel} />
           <p className="mx-auto flex w-full max-w-6xl items-center gap-2 px-5 pb-10 text-caption text-secondary sm:px-8">
             <Lock aria-hidden size={16} className="shrink-0" />
             {t.home.privacy}

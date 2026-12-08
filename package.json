@@ -29,8 +29,6 @@
   "dependencies": {
     "@google/genai": "^3.6.1",
     "@supabase/supabase-js": "^2.119.2",
-    "embla-carousel-autoplay": "^8.6.0",
-    "embla-carousel-react": "^8.6.0",
     "grammy": "^1.47.0",
     "leaflet": "^1.9.4",
     "lucide-react": "^1.78.0",

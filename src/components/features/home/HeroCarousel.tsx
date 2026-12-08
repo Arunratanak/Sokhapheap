@@ -2,11 +2,8 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import useEmblaCarousel from "embla-carousel-react";
-import Autoplay from "embla-carousel-autoplay";
-import { useReducedMotion } from "motion/react";
-import { ArrowRight, ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
-import { toKhmerDigits } from "@/lib/client/util";
+import { AnimatePresence, motion, useInView, useReducedMotion } from "motion/react";
+import { ArrowRight } from "lucide-react";
 import { HeroVisual, type HeroVisualData } from "./HeroVisual";
 
 export interface HeroSlide {
@@ -19,138 +16,95 @@ export interface HeroSlide {
 }
 
 export interface CarouselLabels {
-  label: string; prev: string; next: string; pause: string; play: string; slideOf: string; goTo: string;
+  label: string;
 }
 
-const fill = (s: string, v: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? `{${k}}`));
-
-/**
- * Accessible hero carousel (Embla): autoplay every 5.5 s, paused on hover/focus, when the tab is hidden
- * (plugin) and by the pause button; swipe, arrows, dots and ←/→ keys. Autoplay is off with reduced motion.
- */
-export function HeroCarousel({ slides, labels, lang }: { slides: HeroSlide[]; labels: CarouselLabels; lang: "en" | "km" }) {
-  const digits = (n: number) => (lang === "km" ? toKhmerDigits(n) : String(n));
+export function HeroCarousel({ slides, labels }: { slides: HeroSlide[]; labels: CarouselLabels }) {
   const reduce = useReducedMotion();
-  // One plugin instance for the component's lifetime (lazy state initialiser, not read from a ref during render).
-  const [autoplay] = useState(() => Autoplay({ delay: 5500, playOnInit: false, stopOnInteraction: false, stopOnMouseEnter: true, stopOnFocusIn: true }));
-  const [viewportRef, api] = useEmblaCarousel({ loop: true, duration: 30 }, [autoplay]);
-  const [selected, setSelected] = useState(0);
-  const [userPaused, setUserPaused] = useState(false);
-  const pausedRef = useRef(false);
-
-  useEffect(() => {
-    if (!api) return;
-    const onSelect = () => setSelected(api.selectedScrollSnap());
-    // The plugin resumes after mouse-leave/focus-out; honour the user's pause button.
-    const onPlay = () => pausedRef.current && autoplay.stop();
-    onSelect();
-    api.on("select", onSelect).on("reInit", onSelect).on("autoplay:play", onPlay);
-    return () => {
-      api.off("select", onSelect).off("reInit", onSelect).off("autoplay:play", onPlay);
-    };
-  }, [api, autoplay]);
-
-  // Start autoplay only when motion is allowed.
-  useEffect(() => {
-    if (!api) return;
-    if (reduce || pausedRef.current) autoplay.stop();
-    else autoplay.play();
-  }, [api, autoplay, reduce]);
-
-  const togglePause = useCallback(() => {
-    const next = !pausedRef.current;
-    pausedRef.current = next;
-    setUserPaused(next);
-    if (next) autoplay.stop();
-    else if (!reduce) autoplay.play();
-  }, [autoplay, reduce]);
-
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "ArrowLeft") {
-      e.preventDefault();
-      api?.scrollPrev();
-    } else if (e.key === "ArrowRight") {
-      e.preventDefault();
-      api?.scrollNext();
-    }
-  };
-
-  const playing = !userPaused && !reduce;
-  const total = slides.length;
+  const [active, setActive] = useState(0);
+  const setActiveSlide = useCallback((index: number) => setActive(index), []);
+  const activeSlide = slides[active] ?? slides[0];
 
   return (
-    <section aria-roledescription="carousel" aria-label={labels.label} onKeyDown={onKeyDown} className="relative">
-      <div ref={viewportRef} className="overflow-hidden">
-        <div className="flex touch-pan-y">
-          {slides.map((s, i) => {
-            const active = i === selected;
-            const Heading = i === 0 ? "h1" : "h2"; // one h1 per page
-            return (
-              <div
-                key={s.title}
-                role="group"
-                aria-roledescription="slide"
-                aria-label={fill(labels.slideOf, { n: digits(i + 1), total: digits(total) })}
-                aria-hidden={!active}
-                inert={!active}
-                className="min-w-0 shrink-0 grow-0 basis-full"
-              >
-                <div className="mx-auto grid w-full max-w-6xl items-center gap-10 px-5 pt-10 pb-6 sm:px-8 lg:grid-cols-2 lg:gap-16 lg:pt-16">
-                  <div className={`transition-[opacity,transform,translate,scale] duration-300 ease-enter ${active ? "translate-y-0 opacity-100" : "translate-y-2 opacity-0"}`}>
-                    <p className="eyebrow">{s.eyebrow}</p>
-                    <Heading className="mt-3 text-display font-semibold text-balance">
-                      {s.title}
-                    </Heading>
-                    <p className="mt-4 max-w-xl text-body text-secondary">{s.desc}</p>
-                    <div className="mt-8 flex flex-wrap gap-3">
-                      <Link href={s.href} className="btn-primary w-full sm:w-auto">
-                        {s.cta}
-                        <ArrowRight aria-hidden size={20} />
-                      </Link>
-                    </div>
-                  </div>
-                  <div className={`transition-opacity delay-75 duration-300 ease-enter ${active ? "opacity-100" : "opacity-0"}`}>
-                    <HeroVisual data={s.visual} active={active} />
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Controls */}
-      <div className="mx-auto flex w-full max-w-6xl items-center gap-3 px-5 pb-4 sm:px-8">
-        <button type="button" onClick={togglePause} className="ctrl" aria-label={playing ? labels.pause : labels.play}>
-          {playing ? <Pause aria-hidden size={20} /> : <Play aria-hidden size={20} />}
-        </button>
-        <div className="flex items-center gap-1">
-          {slides.map((s, i) => (
-            <button
-              key={s.title}
-              type="button"
-              onClick={() => api?.scrollTo(i)}
-              aria-label={fill(labels.goTo, { n: digits(i + 1) })}
-              aria-current={i === selected ? "true" : undefined}
-              className="group inline-flex h-11 items-center px-1"
-            >
-              <span
-                className={`block h-2 rounded-full transition-[width,background-color] duration-200 ease-enter ${
-                  i === selected ? "w-8 bg-gold" : "w-2 bg-surface-3 group-hover:bg-border-strong"
-                }`}
-              />
-            </button>
+    <section aria-label={labels.label} className="relative">
+      <div className="mx-auto grid w-full max-w-6xl items-start gap-10 px-5 pt-10 pb-6 sm:px-8 lg:grid-cols-2 lg:gap-16 lg:pt-16">
+        <div>
+          {slides.map((slide, index) => (
+            <HeroSlideSection
+              key={slide.title}
+              slide={slide}
+              index={index}
+              active={index === active}
+              reduce={reduce === true}
+              onActive={setActiveSlide}
+            />
           ))}
         </div>
-        <div className="ml-auto flex gap-2">
-          <button type="button" onClick={() => api?.scrollPrev()} className="ctrl" aria-label={labels.prev}>
-            <ChevronLeft aria-hidden size={20} />
-          </button>
-          <button type="button" onClick={() => api?.scrollNext()} className="ctrl" aria-label={labels.next}>
-            <ChevronRight aria-hidden size={20} />
-          </button>
+
+        <div className="hidden lg:block">
+          <div className="sticky top-24 self-start">
+            <AnimatePresence mode="wait" initial={false}>
+              {activeSlide && (
+                <motion.div
+                  key={active}
+                  initial={reduce ? { opacity: 1 } : { opacity: 0, y: 12, scale: 0.985 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={reduce ? { opacity: 1 } : { opacity: 0, y: -8, scale: 0.985 }}
+                  transition={{ duration: reduce ? 0 : 0.35, ease: "easeOut" }}
+                >
+                  <HeroVisual data={activeSlide.visual} active />
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
         </div>
       </div>
     </section>
+  );
+}
+
+function HeroSlideSection({
+  slide,
+  index,
+  active,
+  reduce,
+  onActive,
+}: {
+  slide: HeroSlide;
+  index: number;
+  active: boolean;
+  reduce: boolean;
+  onActive: (index: number) => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const inView = useInView(ref, { margin: "-40% 0px -40% 0px" });
+  const Heading = index === 0 ? "h1" : "h2";
+
+  useEffect(() => {
+    if (inView) onActive(index);
+  }, [inView, index, onActive]);
+
+  return (
+    <div ref={ref} className="flex min-h-[60vh] scroll-mt-24 items-center py-12">
+      <motion.article
+        animate={{ opacity: active ? 1 : 0.4 }}
+        transition={{ duration: reduce ? 0 : 0.35, ease: "easeOut" }}
+        className="w-full"
+      >
+        <p className="eyebrow">{slide.eyebrow}</p>
+        <Heading className="mt-3 text-display font-semibold text-balance">{slide.title}</Heading>
+        <p className="mt-4 max-w-xl text-body text-secondary">{slide.desc}</p>
+        <div className="mt-8 flex flex-wrap gap-3">
+          <Link href={slide.href} className="btn-primary w-full sm:w-auto">
+            {slide.cta}
+            <ArrowRight aria-hidden size={20} />
+          </Link>
+        </div>
+
+        <div className="mt-8 lg:hidden">
+          <HeroVisual data={slide.visual} active />
+        </div>
+      </motion.article>
+    </div>
   );
 }

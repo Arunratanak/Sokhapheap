@@ -11,7 +11,7 @@ import { tbSymptomModule } from "./tb-symptom/definition";
 import { bpCheckModule } from "./bp-check/definition";
 import { egfrModule } from "./egfr/definition";
 import type { Profile } from "./profile";
-import { HEALTH_AREAS, URGENCY_ORDER, type Answers, type ModuleDefinition, type ModuleResult } from "./types";
+import { HEALTH_AREAS, URGENCY_ORDER, questionsToAsk, type Answers, type ModuleDefinition, type ModuleQuestion, type ModuleResult } from "./types";
 
 export const MODULES: ModuleDefinition[] = [bpCheckModule, whoCvdModule, whoCvdLabModule, findriscModule, egfrModule, tbSymptomModule];
 
@@ -42,6 +42,76 @@ export interface ModuleChoice {
   reason?: string;
   /** Core modules are pre-selected; sensitive and `optIn` modules start unselected. */
   preselected: boolean;
+}
+
+export interface AdaptiveQuestion {
+  module: ModuleDefinition;
+  question: ModuleQuestion;
+}
+
+function isAffirmativeAnswer(answer: Answers[string] | undefined): boolean {
+  return answer === true || (typeof answer === "string" && answer.trim().toLowerCase() === "yes");
+}
+
+/**
+ * Build the selected modules' question queue. Higher-priority questions come first;
+ * triggered follow-ups are moved immediately after their answered parent question.
+ * A red flag suppresses the queue so the caller can stop question collection.
+ */
+export function buildAdaptiveQuestionQueue(
+  selectedModules: ModuleDefinition[],
+  answers: Record<string, Answers>,
+  profile: Profile,
+): AdaptiveQuestion[] {
+  let hasRedFlag = false;
+  const queue: (AdaptiveQuestion & { moduleIndex: number; questionIndex: number })[] = [];
+
+  selectedModules.forEach((module, moduleIndex) => {
+    const moduleAnswers = answers[module.id] ?? {};
+    if (module.redFlags(moduleAnswers, profile)) hasRedFlag = true;
+    questionsToAsk(module.questions, moduleAnswers, profile).forEach((question, questionIndex) => {
+      queue.push({ module, question, moduleIndex, questionIndex });
+    });
+  });
+
+  if (hasRedFlag) return [];
+
+  queue.sort((a, b) =>
+    (b.question.priority ?? 0) - (a.question.priority ?? 0) ||
+    a.moduleIndex - b.moduleIndex ||
+    a.questionIndex - b.questionIndex,
+  );
+
+  for (const { module, question } of [...queue]) {
+    for (const followUpId of question.followUpQuestionIds ?? []) {
+      const parentIndex = queue.findIndex((entry) => entry.module === module && entry.question === question);
+      const followUpIndex = queue.findIndex((entry) => entry.module === module && entry.question.id === followUpId);
+      if (followUpIndex < 0 || followUpIndex > parentIndex) continue;
+      const [followUp] = queue.splice(followUpIndex, 1);
+      const updatedParentIndex = queue.findIndex((entry) => entry.module === module && entry.question === question);
+      queue.splice(updatedParentIndex + 1, 0, followUp);
+    }
+  }
+
+  const placedFollowUps = new Set<ModuleQuestion>();
+  for (let index = 0; index < queue.length; index++) {
+    const { module, question } = queue[index];
+    if (!isAffirmativeAnswer((answers[module.id] ?? {})[question.id])) continue;
+
+    for (const followUpId of question.followUpQuestionIds ?? []) {
+      const targetIndex = queue.findIndex((entry) => entry.module === module && entry.question.id === followUpId);
+      if (targetIndex < 0) continue;
+      const target = queue[targetIndex];
+      if (placedFollowUps.has(target.question) || target.question === question) continue;
+      const [followUp] = queue.splice(targetIndex, 1);
+
+      const parentIndex = queue.findIndex((entry) => entry.module === module && entry.question === question);
+      queue.splice(parentIndex + 1, 0, followUp);
+      placedFollowUps.add(followUp.question);
+    }
+  }
+
+  return queue.map(({ module, question }) => ({ module, question }));
 }
 
 export function chooseModules(profile: Profile, modules: ModuleDefinition[]): ModuleChoice[] {

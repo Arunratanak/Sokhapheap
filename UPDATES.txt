@@ -1,0 +1,100 @@
+[Phase 1 - Domain Conversational Metadata & Adaptive Queue]
+
+Files modified/created:
+- src/domain/modules/types.ts (modified)
+- src/domain/modules/registry.ts (modified)
+- src/components/features/check/CheckFlow.tsx (modified)
+- src/domain/modules/modules.test.ts (modified)
+- UPDATES.txt (created)
+
+Summary:
+- Added optional QuestionBase fields: promptOverride ({ en, km }), followUpQuestionIds, priority, and isRedFlagQuestion.
+- Added buildAdaptiveQuestionQueue(selectedModules, answers, profile). It applies questionsToAsk per selected module, orders higher priorities first with module/question order as tie-breakers, moves follow-ups for affirmative answers directly after their parent question, and returns an empty queue when any selected module's redFlags function is triggered.
+- CheckFlow now uses the adaptive queue, displays promptOverride when present, and immediately opens the urgent dashboard guidance when a module red flag or affirmative isRedFlagQuestion answer is detected.
+
+Verification checkpoints:
+- TypeScript compile check: passed (`npx tsc --noEmit --incremental false`).
+- Targeted module tests: passed (27 tests in `src/domain/modules/modules.test.ts`).
+- ESLint: passed for the changed TypeScript files.
+- Existing score() and redFlags() functions untouched: confirmed by change scope.
+- questionsToAsk() backward compatibility: unchanged implementation and signature.
+
+[Phase 2 - Bilingual Symptom Starters]
+
+Exact files created/modified:
+- src/domain/modules/symptomStarters.ts (created)
+- src/domain/modules/symptomStarters.test.ts (created)
+- UPDATES.txt (modified)
+
+Summary:
+- Added Khmer-first and English labels for respiratory/TB signs, metabolic concerns, blood pressure/headache/dizziness, severe breathing difficulty, and routine checkups.
+- Added `SymptomStarter` metadata with optional descriptions and urgent hints, mapped only to existing module IDs.
+- Added `rankModulesByStarters()` for stable prioritization without changing module eligibility rules, and `hasStarterRedFlagHint()` for urgent starter selections.
+
+Verification checkpoints:
+- All starter `moduleIds` exist in `MODULES`.
+- Every starter has populated `km` and `en` labels.
+- Ranking preserves module order within matched/unmatched groups and does not bypass eligibility filtering in `runModules()`.
+
+[Phase 3 - Conversational Check State Hook]
+
+Exact files created/modified:
+- src/components/features/check/useCheckChatState.ts (created)
+- src/components/features/check/CheckFlow.tsx (modified)
+- UPDATES.txt (modified)
+
+Summary:
+- Moved the check flow phase, profile, selected module IDs and starters, live answers, number text, question step, result cards, and red-flag trigger into `useCheckChatState`.
+- Preserved the existing `intro` → `profile` → `choose` → `questions` → `dashboard` phases and the lab-report preselection for `who_cvd_lab` and `egfr`.
+- Recomputes the adaptive question queue from current answers; affirmative red-flag answers or module red flags immediately switch to urgent dashboard guidance.
+- Stores answer and number-text snapshots on each forward question transition. Back restores the previous question and that point-in-flow's valid answers; reset clears the history as well as flow state.
+- `resetAll()` clears cards, answers, number text, selected starters, red-flag state, question position/history, profile, and module selection, then returns to `profile`.
+
+Verification checkpoints:
+- Back button restores the previous question without losing that question's valid answers.
+- A red-flag answer stops question progression immediately and uses the matching facility type (`referral_hospital`, `tb_testing`, or `health_centre`) for urgent guidance.
+- `resetAll()` clears flow state cleanly and returns to the profile phase.
+
+[Phase 4 - Conversational CheckFlow UI]
+
+Exact files created/modified:
+- src/components/features/check/CheckFlow.tsx (modified)
+- src/components/features/check/SymptomStarterChips.tsx (created)
+- src/components/features/check/QuestionBubbleCard.tsx (created)
+- tests/e2e/check-tb.e2e.ts (modified)
+- tests/e2e/check-bp.e2e.ts (modified)
+- src/i18n/en.json (modified)
+- src/i18n/km.json (modified)
+- UPDATES.txt (modified)
+
+Summary:
+- Added bilingual symptom starter chips to the choose step. Selecting a starter pre-selects eligible matching modules and prioritizes them, while manual module checkboxes remain available.
+- Presented each module question in a conversational card with tappable, keyboard-operable quick replies for yes/no and choice questions. Kept numeric bounds, integer validation, and allow-unknown behavior.
+- Improved question progress announcements and retained focus on each question heading.
+- Added prominent red-flag guidance with the urgent message, disclaimer, and direct nearby-care map link, while retaining dashboard results, save action, and start-over behavior.
+
+Verification checkpoints:
+- Test `/km/check` and `/en/check` end-to-end.
+- Verify mobile Khmer line-height and tap targets.
+- Verify `SaveRecordButton` and the `/map` link on the dashboard.
+
+[Phase 5 - Dashboard Recheck Reminders & Summary]
+
+Exact files created/modified:
+- src/components/features/check/CheckFlow.tsx (modified)
+- src/i18n/en.json (modified)
+- src/i18n/km.json (modified)
+- UPDATES.txt (modified)
+
+Summary:
+- Kept the dashboard's urgency chip, score, top factors, next-step translation, and facility-search link; added a recheck reminder beside the next step only when the matched module's `monitorIntervalMonths` is non-null.
+- Localized the reminder in English and Khmer, including Khmer-digit month counts. The copy is a gentle prompt to ask a health professional whether a recheck is appropriate; it is not a diagnosis or prescription.
+- Did not add a generated summary or API route. No Health Check inputs or personal information are sent to an AI service.
+
+Verification checkpoints:
+- Confirmed `risk`, `lab`, `map`, and Telegram files have zero diffs.
+- TypeScript check passed (`npx tsc --noEmit --incremental false`).
+- ESLint passed for `src/components/features/check/CheckFlow.tsx`.
+- Focused module tests passed (27 tests in `src/domain/modules/modules.test.ts`); `git diff --check` passed.
+- Confirmed this log contains the Phase 1, Phase 2, Phase 3, Phase 4, and Phase 5 sections.
+- All current module definitions set `monitorIntervalMonths` to `null`, so the reminder will appear once a guideline-backed interval is provided.

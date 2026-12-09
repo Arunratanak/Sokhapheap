@@ -1,12 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import type { Dictionary, Locale } from "@/i18n";
 import { fmtClient, parseNumberInput, toKhmerDigits } from "@/lib/client/util";
 import { asksPregnancy, profileSchema, type Profile } from "@/domain/modules/profile";
-import { MODULES, chooseModules, runModules, type CardResult } from "@/domain/modules/registry";
-import { questionsToAsk, type Answers, type ModuleDefinition, type Urgency } from "@/domain/modules/types";
+import { MODULES, chooseModules, runModules } from "@/domain/modules/registry";
+import { type Answers, type ModuleDefinition, type Urgency } from "@/domain/modules/types";
 import { Disclaimer } from "@/components/ui/Disclaimer";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { waistInchesToCm } from "@/domain/units";
@@ -15,11 +15,13 @@ import { IconHealthCheck } from "@/components/ui/BrandIcons";
 import { SaveRecordButton } from "@/components/features/account/SaveRecordButton";
 import { healthCheckRecord } from "@/domain/records";
 import { StatusChip, lookFromUrgency } from "@/components/ui/Status";
+import { useCheckChatState, type CheckPhase } from "@/components/features/check/useCheckChatState";
+import { SymptomStarterChips } from "@/components/features/check/SymptomStarterChips";
+import { QuestionBubbleCard } from "@/components/features/check/QuestionBubbleCard";
+import { SYMPTOM_STARTERS, rankModulesByStarters } from "@/domain/modules/symptomStarters";
 
-type Phase = "intro" | "profile" | "choose" | "questions" | "dashboard";
 /** Opt-in screenings that need a lab report: pre-ticked when the person says they have one. */
 const LAB_REPORT_MODULES = ["who_cvd_lab", "egfr"];
-type Draft = Record<string, string | boolean | null>;
 
 /** Read a dictionary value by dotted path (module questions reference existing i18n keys). */
 function tr(t: Dictionary, key: string): string {
@@ -31,23 +33,21 @@ function tr(t: Dictionary, key: string): string {
 export function CheckFlow({ lang, t, allowed, preview, hasDrafts = false }: { lang: Locale; t: Dictionary; allowed: string[]; preview: boolean; hasDrafts?: boolean }) {
   const c = t.check;
   const modules = useMemo(() => MODULES.filter((m) => allowed.includes(m.id)), [allowed]);
-  const [phase, setPhase] = useState<Phase>("intro");
-  /** Index of the current screening question (one question per screen). */
-  const [qStep, setQStep] = useState(0);
-  const [draft, setDraft] = useState<Draft>({ waistUnknown: false, bpUnknown: false });
-  const [errors, setErrors] = useState<string[]>([]);
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [selected, setSelected] = useState<string[]>([]);
-  const [answers, setAnswers] = useState<Record<string, Answers>>({});
-  /** Raw text typed into module number questions, keyed "moduleId.questionId". */
-  const [numText, setNumText] = useState<Record<string, string>>({});
-  const [cards, setCards] = useState<CardResult[]>([]);
+  const {
+    phase, setPhase, draft, setDraft, errors, setErrors, profile, setProfile,
+    selectedStarters, setSelectedStarters, selected, setSelected, answers, setCards, numText, updateNumText, qStep, setQStep,
+    redFlagTriggered, redFlagFacilityType, cards, activeQuestionQueue, answerQuestion,
+    interceptRedFlag, advanceQuestion, backQuestion, resetAll,
+  } = useCheckChatState(modules);
   const headingRef = useRef<HTMLHeadingElement>(null);
   // Each new screening question gets keyboard / screen-reader focus on its heading.
   useEffect(() => {
-    if (phase === "questions") headingRef.current?.focus();
-  }, [qStep, phase]);
-  const go = (p: Phase) => {
+    if (phase === "questions" || phase === "dashboard") {
+      if (redFlagTriggered) window.scrollTo(0, 0);
+      headingRef.current?.focus();
+    }
+  }, [qStep, phase, redFlagTriggered]);
+  const go = (p: CheckPhase) => {
     setPhase(p);
     window.scrollTo(0, 0);
     requestAnimationFrame(() => headingRef.current?.focus());
@@ -91,7 +91,8 @@ export function CheckFlow({ lang, t, allowed, preview, hasDrafts = false }: { la
   }
 
   function afterChoose() {
-    const needQuestions = modules.some((m) => selected.includes(m.id) && questionsToAsk(m.questions, answers[m.id] ?? {}, profile!).length);
+    if (interceptRedFlag(answers)) return;
+    const needQuestions = activeQuestionQueue.length > 0;
     setQStep(0);
     if (needQuestions) go("questions");
     else finish(answers);
@@ -203,8 +204,19 @@ export function CheckFlow({ lang, t, allowed, preview, hasDrafts = false }: { la
 
   // ---------------------------------------------------------------- 2. choose
   if (phase === "choose" && profile) {
-    const choices = chooseModules(profile, modules);
+    const choices = chooseModules(profile, rankModulesByStarters(selectedStarters, modules));
     const toggle = (id: string) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+    const toggleStarter = (id: string) => {
+      const active = selectedStarters.includes(id);
+      setSelectedStarters((current) => active ? current.filter((starterId) => starterId !== id) : [...current, id]);
+      if (active) return;
+
+      const starter = SYMPTOM_STARTERS.find((item) => item.id === id);
+      if (!starter) return;
+      const eligibleIds = new Set(choices.filter((choice) => choice.eligible).map((choice) => choice.module.id));
+      const matchingIds = starter.moduleIds.filter((moduleId) => eligibleIds.has(moduleId));
+      setSelected((current) => [...new Set([...current, ...matchingIds])]);
+    };
     const row = (m: ModuleDefinition) => (
       <label key={m.id} className={`flex items-start gap-3 rounded-xl border p-3 ${selected.includes(m.id) ? "border-gold bg-gold-subtle" : "border-border bg-surface-1"}`}>
         <input type="checkbox" className="mt-1 h-5 w-5" checked={selected.includes(m.id)} onChange={() => toggle(m.id)} />
@@ -224,6 +236,13 @@ export function CheckFlow({ lang, t, allowed, preview, hasDrafts = false }: { la
           <h1 ref={headingRef} tabIndex={-1} className="text-h1 font-semibold outline-none">{c.chooseTitle}</h1>
           <p className="text-sm text-muted">{c.chooseIntro}</p>
         </div>
+        <SymptomStarterChips
+          lang={lang}
+          title={c.symptomStartersTitle}
+          intro={c.symptomStartersIntro}
+          selected={selectedStarters}
+          onToggle={toggleStarter}
+        />
         {core.length > 0 && (
           <section className="flex flex-col gap-2">
             <h2 className="text-h3 font-semibold">{c.recommended}</h2>
@@ -253,68 +272,71 @@ export function CheckFlow({ lang, t, allowed, preview, hasDrafts = false }: { la
 
   // ---------------------------------------------------------------- 3. module questions (one per screen, adaptive)
   if (phase === "questions" && profile) {
-    // The flow is rebuilt from the answers so far: a follow-up (showIf) appears right after the answer that triggers it.
-    const flow = modules
-      .filter((m) => selected.includes(m.id))
-      .flatMap((m) => questionsToAsk(m.questions, answers[m.id] ?? {}, profile).map((q) => ({ m, q })));
+    const flow = activeQuestionQueue.map(({ module, question }) => ({ m: module, q: question }));
     if (!flow.length) return null;
     const i = Math.min(qStep, flow.length - 1);
     const { m, q } = flow[i];
     const v = answers[m.id]?.[q.id];
     const answered = v !== undefined;
     const isLast = i === flow.length - 1;
-    const setA = (mid: string, qid: string, val: Answers[string] | undefined) =>
-      setAnswers((a) => {
-        const next = { ...a[mid] };
-        if (val === undefined) delete next[qid];
-        else next[qid] = val;
-        return { ...a, [mid]: next };
-      });
     const toStep = (k: number) => {
-      setQStep(k);
+      advanceQuestion(k);
       window.scrollTo(0, 0); // focus moves to the new question in the effect above
     };
     // Tap answers move on by themselves (like the risk check); the next question is chosen from the new answers.
     const pick = (val: Answers[string]) => {
-      setA(m.id, q.id, val);
+      answerQuestion(m.id, q, val);
       window.setTimeout(() => toStep(i + 1), 180);
     };
-    const option = (key: string, label: string, selectedNow: boolean, onPick: () => void) => (
-      <label key={key} className={`flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border px-4 text-body transition-colors duration-150 ${selectedNow ? "border-gold bg-gold-subtle" : "border-border bg-surface-1 hover:border-border-strong"}`}>
-        <input type="radio" name={`${m.id}.${q.id}`} checked={selectedNow} onChange={onPick} />
-        {label}
+    const option = (value: string, label: string, selectedNow: boolean, onPick: () => void) => (
+      <label key={value} className={`flex min-h-14 cursor-pointer items-center rounded-full border px-5 text-body transition-colors duration-150 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-gold ${selectedNow ? "border-gold bg-gold-subtle" : "border-border bg-surface-1 hover:border-border-strong"}`}>
+        <input type="radio" className="h-5 w-5 shrink-0" name={`${m.id}.${q.id}`} value={value} checked={selectedNow} onChange={onPick} />
+        <span>{label}</span>
       </label>
     );
     const key = `${m.id}.${q.id}`;
     const unknown = v === null;
     const onText = (text: string) => {
       if (q.kind !== "number") return;
-      setNumText((st) => ({ ...st, [key]: text }));
+      updateNumText(key, text);
       const x = parseNumberInput(text);
       const ok = x !== null && x >= q.min && x <= q.max && (!q.integer || Number.isInteger(x));
-      setA(m.id, q.id, ok ? x : undefined); // not answered until the number is valid
+      answerQuestion(m.id, q, ok ? x : undefined); // not answered until the number is valid
     };
     return (
       <div className="flex flex-col gap-5 pt-2">
         {banner}
         <div>
           <p className="mb-1 text-sm text-muted">{fmtClient(t.common.stepOf, { n: i + 1, total: flow.length }, lang)}</p>
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-3" role="progressbar" aria-valuemin={1} aria-valuemax={flow.length} aria-valuenow={i + 1} aria-label={c.questionsTitle}>
+          <div
+            className="h-1.5 w-full overflow-hidden rounded-full bg-surface-3"
+            role="progressbar"
+            aria-valuemin={1}
+            aria-valuemax={flow.length}
+            aria-valuenow={i + 1}
+            aria-valuetext={fmtClient(t.common.stepOf, { n: i + 1, total: flow.length }, lang)}
+            aria-label={c.questionsTitle}
+          >
             <div className="h-full rounded-full bg-gold transition-[width] duration-300 ease-enter" style={{ width: `${((i + 1) / flow.length) * 100}%` }} />
           </div>
         </div>
         <div key={key} className="rise-in flex flex-col gap-4">
-          <p className="eyebrow">{m.title[lang]}</p>
-          <h1 ref={headingRef} tabIndex={-1} id={`q-${key}`} className="text-2xl font-semibold outline-none">{tr(t, q.textKey)}</h1>
-          {q.helpKey && <p className="text-muted">{tr(t, q.helpKey)}</p>}
+          <QuestionBubbleCard
+            lang={lang}
+            moduleTitle={m.title[lang]}
+            prompt={q.promptOverride?.[lang] ?? tr(t, q.textKey)}
+            help={q.helpKey ? tr(t, q.helpKey) : undefined}
+            headingRef={headingRef}
+            headingId={`q-${key}`}
+          >
           {q.kind === "yesno" && (
-            <div role="radiogroup" aria-labelledby={`q-${key}`} className="flex flex-col gap-3">
+            <div role="radiogroup" aria-labelledby={`q-${key}`} className="flex flex-wrap gap-2">
               {option("yes", t.common.yes, v === true, () => pick(true))}
               {option("no", t.common.no, v === false, () => pick(false))}
             </div>
           )}
           {q.kind === "choice" && (
-            <div role="radiogroup" aria-labelledby={`q-${key}`} className="flex flex-col gap-3">
+            <div role="radiogroup" aria-labelledby={`q-${key}`} className="flex flex-wrap gap-2">
               {q.options.map((o) => option(o.value, tr(t, o.labelKey), v === o.value, () => pick(o.value)))}
             </div>
           )}
@@ -334,15 +356,19 @@ export function CheckFlow({ lang, t, allowed, preview, hasDrafts = false }: { la
               </span>
               {q.allowUnknown && (
                 <label className="flex min-h-11 items-center gap-3">
-                  <input type="checkbox" className="h-5 w-5" checked={unknown} onChange={(e) => (e.target.checked ? setA(m.id, q.id, null) : onText(numText[key] ?? ""))} />
+                  <input type="checkbox" className="h-5 w-5" checked={unknown} onChange={(e) => (e.target.checked ? answerQuestion(m.id, q, null) : onText(numText[key] ?? ""))} />
                   {c.unknown}
                 </label>
               )}
             </div>
           )}
+          </QuestionBubbleCard>
         </div>
         <div className="mt-2 flex items-center justify-between gap-3">
-          <button className="btn-ghost" onClick={() => (i === 0 ? go("choose") : toStep(i - 1))}>← {t.common.back}</button>
+          <button className="btn-ghost" onClick={() => {
+            if (i === 0 || !backQuestion()) go("choose");
+            else window.scrollTo(0, 0);
+          }}>← {t.common.back}</button>
           {isLast ? (
             <button className="btn-primary" disabled={!answered} onClick={() => finish(answers)}>{c.seeResults}</button>
           ) : (
@@ -356,11 +382,27 @@ export function CheckFlow({ lang, t, allowed, preview, hasDrafts = false }: { la
   // ---------------------------------------------------------------- 4. dashboard
   const byId = new Map(modules.map((m) => [m.id, m]));
   const digits = (v: number) => (lang === "km" ? toKhmerDigits(v) : String(v));
+  const urgentFacilityFilter = redFlagFacilityType === "referral_hospital" ? "hospital" : "health_centre";
   return (
     <div className="flex flex-col gap-5 pt-2">
       {banner}
+      {redFlagTriggered && (
+        <section role="alert" aria-labelledby="urgent-check-title" className="card flex flex-col gap-3 border-l-2 border-l-status-out p-5">
+          <p className="eyebrow">{c.areas[redFlagTriggered.module.healthArea]}</p>
+          <h1 ref={headingRef} tabIndex={-1} id="urgent-check-title" className="text-h1 font-semibold outline-none">{c.urgentCard}</h1>
+          <p className="text-body font-medium">{redFlagTriggered.module.title[lang]}</p>
+          <Link href={`/${lang}/map?type=${urgentFacilityFilter}`} className="btn-primary w-full sm:w-auto sm:self-start">
+            <MapPin aria-hidden size={18} /> {c.findCare} <ArrowRight aria-hidden size={18} />
+          </Link>
+          <Disclaimer text={t.common.disclaimer} />
+        </section>
+      )}
       <div>
-        <h1 ref={headingRef} tabIndex={-1} className="text-h1 font-semibold outline-none">{c.dashboardTitle}</h1>
+        {redFlagTriggered ? (
+          <h2 className="text-h1 font-semibold">{c.dashboardTitle}</h2>
+        ) : (
+          <h1 ref={headingRef} tabIndex={-1} className="text-h1 font-semibold outline-none">{c.dashboardTitle}</h1>
+        )}
         <p className="mt-1 text-body text-secondary">{c.dashboardIntro}</p>
       </div>
       <ul className="flex flex-col gap-3">
@@ -369,6 +411,8 @@ export function CheckFlow({ lang, t, allowed, preview, hasDrafts = false }: { la
           const urgency: Urgency = card.redFlag ? "red_flag" : card.result!.urgency;
           const look = lookFromUrgency(urgency);
           const r = card.result;
+          const facilityType = redFlagTriggered?.module.id === card.moduleId ? redFlagFacilityType : r?.facilityType;
+          const facilityFilter = facilityType === "referral_hospital" ? "hospital" : "health_centre";
           return (
             // Neutral card; status colour only on the chip. Urgent (red flag): pinned style with a left border (DESIGN.md §8.3).
             <li key={card.moduleId} className={`card p-5 ${card.redFlag ? "border-l-2 border-l-status-out" : ""}`}>
@@ -394,10 +438,15 @@ export function CheckFlow({ lang, t, allowed, preview, hasDrafts = false }: { la
                 <div className="mt-4 rounded-xl bg-surface-2 p-3">
                   <p className="text-caption text-secondary">{c.nextStep}</p>
                   <p className="text-body">{tr(t, r.nextStepKey)}</p>
+                  {m.monitorIntervalMonths !== null && (
+                    <p className="mt-1 text-caption text-secondary">
+                      {fmtClient(t.results.checkRecheckReminder, { months: digits(m.monitorIntervalMonths) }, lang)}
+                    </p>
+                  )}
                 </div>
               )}
               <Link
-                href={`/${lang}/map?type=${r?.facilityType === "referral_hospital" ? "hospital" : "health_centre"}`}
+                href={`/${lang}/map?type=${facilityFilter}`}
                 className="mt-3 inline-flex min-h-11 items-center gap-2 text-label font-medium text-gold hover:underline"
               >
                 <MapPin aria-hidden size={16} /> {c.findCare} <ArrowRight aria-hidden size={16} />
@@ -407,8 +456,12 @@ export function CheckFlow({ lang, t, allowed, preview, hasDrafts = false }: { la
         })}
       </ul>
       {cards.length > 0 && <SaveRecordButton lang={lang} t={t} record={healthCheckRecord(cards)} />}
-      <Disclaimer text={t.common.disclaimer} />
-      <button className="btn-ghost" onClick={() => { setCards([]); setAnswers({}); setNumText({}); setQStep(0); go("profile"); }}><RotateCcw aria-hidden size={16} /> {c.startOver}</button>
+      {!redFlagTriggered && <Disclaimer text={t.common.disclaimer} />}
+      <button className="btn-ghost" onClick={() => {
+        resetAll();
+        window.scrollTo(0, 0);
+        requestAnimationFrame(() => headingRef.current?.focus());
+      }}><RotateCcw aria-hidden size={16} /> {c.startOver}</button>
     </div>
   );
 }

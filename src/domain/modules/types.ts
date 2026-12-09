@@ -28,7 +28,16 @@ export interface Text { en: string; km: string }
  * A question the module asks in addition to the shared profile. Text is an i18n key path (e.g. "risk.activity.q").
  * `showIf`: ask only when it applies (e.g. the unit only after a number was entered); hidden questions are not required.
  */
-type QuestionBase = { id: string; textKey: string; helpKey?: string; showIf?: (answers: Answers, profile: Profile) => boolean };
+type QuestionBase = {
+  id: string;
+  textKey: string;
+  promptOverride?: Text;
+  helpKey?: string;
+  showIf?: (answers: Answers, profile: Profile) => boolean;
+  followUpQuestionIds?: string[];
+  priority?: number;
+  isRedFlagQuestion?: boolean;
+};
 export type ModuleQuestion =
   | (QuestionBase & { kind: "yesno" })
   | (QuestionBase & { kind: "choice"; options: { value: string; labelKey: string }[] })

@@ -166,6 +166,7 @@
     },
     "noFactors": "No major risk factors from your answers.",
     "nextStepTitle": "Your next step",
+    "checkRecheckReminder": "You may wish to ask a health professional whether a recheck in {months} months is appropriate.",
     "nextSteps": {
       "see_doctor_soon": "Visit a doctor or health centre in the next few weeks for a check-up. Show them these results.",
       "glucose_test": "Ask a health centre for a blood sugar test.",
@@ -657,6 +658,8 @@
     "fixErrors": "Please check the highlighted answers.",
     "chooseTitle": "Choose your screenings",
     "chooseIntro": "We suggest these screenings for you. Untick any you don't want.",
+    "symptomStartersTitle": "What symptoms or concerns do you have?",
+    "symptomStartersIntro": "Choose any that fit to prioritize related screenings. You can still change each screening below.",
     "recommended": "Recommended for you",
     "optionalTitle": "Optional screenings",
     "optionalIntro": "These ask about private topics. They are only done if you choose them, and your answers are never saved.",

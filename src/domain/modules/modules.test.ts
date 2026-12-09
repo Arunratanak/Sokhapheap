@@ -6,8 +6,8 @@ import { riskInputSchema, type RiskInput } from "@/domain/schemas";
 import { findriscModule } from "./findrisc/definition";
 import { whoCvdModule } from "./who-cvd/definition";
 import { PROFILE_FIELDS, bmi, packYears, type Profile } from "./profile";
-import { MODULES, PUBLISH_DRAFT_MODULES, chooseModules, previewAllowed, runModules, sortByUrgency, visibleModules, type CardResult } from "./registry";
-import type { ModuleDefinition } from "./types";
+import { MODULES, PUBLISH_DRAFT_MODULES, buildAdaptiveQuestionQueue, chooseModules, previewAllowed, runModules, sortByUrgency, visibleModules, type CardResult } from "./registry";
+import type { Answers, ModuleDefinition, ModuleQuestion } from "./types";
 
 type Legacy = Omit<RiskInput, "channel" | "save" | "province" | "orgCode">;
 const base: Legacy = {
@@ -143,6 +143,34 @@ describe("Eligibility, red flags and urgency order", () => {
     });
     const sorted = sortByUrgency([card("e", "incomplete"), card("c", "moderate"), card("d", "low"), card("a", null, true), card("b", "high")]);
     expect(sorted.map((x) => x.moduleId)).toEqual(["a", "b", "c", "d", "e"]);
+  });
+});
+
+describe("Adaptive question queue", () => {
+  const p = toProfile(CASES[12]);
+  const questions: ModuleQuestion[] = [
+    { id: "gate", kind: "yesno", textKey: "question.gate", followUpQuestionIds: ["detail"] },
+    { id: "detail", kind: "yesno", textKey: "question.detail", priority: 1 },
+    { id: "priority", kind: "yesno", textKey: "question.priority", priority: 5 },
+  ];
+  const first: ModuleDefinition = { ...findriscModule, id: "first", questions };
+  const second: ModuleDefinition = {
+    ...findriscModule,
+    id: "second",
+    questions: [{ id: "secondQuestion", kind: "yesno", textKey: "question.second", priority: 5 }],
+  };
+
+  it("orders by priority, keeps selected-module order on ties, and puts an affirmative follow-up after its parent", () => {
+    const getIds = (answers: Record<string, Answers>) => buildAdaptiveQuestionQueue([first, second], answers, p)
+      .map(({ module, question }) => `${module.id}.${question.id}`);
+
+    expect(getIds({})).toEqual(["first.priority", "second.secondQuestion", "first.gate", "first.detail"]);
+    expect(getIds({ first: { gate: true } })).toEqual(["first.priority", "second.secondQuestion", "first.gate", "first.detail"]);
+  });
+
+  it("suppresses question collection when any selected module reports a red flag", () => {
+    const flagged: ModuleDefinition = { ...first, id: "flagged", redFlags: (a) => a.gate === true };
+    expect(buildAdaptiveQuestionQueue([first, flagged], { flagged: { gate: true } }, p)).toEqual([]);
   });
 });
 

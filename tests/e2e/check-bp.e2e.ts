@@ -39,6 +39,11 @@ async function run(page: Page, lang: "en" | "km", t: Dict, sbp: string, dbp: str
   await page.getByRole("checkbox", { name: bpCheckModule.title[lang] }).check();
   await page.getByRole("button", { name: t.check.continue }).click(); // no extra questions → straight to results
   await page.getByRole("heading", { name: t.check.dashboardTitle }).waitFor();
+  await page.getByRole("button", { name: t.records.save, exact: true }).waitFor();
+  const careLink = page.getByRole("link", { name: t.check.findCare, exact: true }).first();
+  await careLink.waitFor();
+  const careHref = await careLink.getAttribute("href");
+  if (!careHref?.startsWith(`/${lang}/map?type=`)) throw new Error(`${lang}: dashboard care link did not target the map`);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/bp-dashboard-${lang}-${sbp}-${dbp}.png`, fullPage: true });
   return {
     text: (await page.locator("main").innerText()).replaceAll("\u200B", ""), // Khmer line-break hints

@@ -9,6 +9,7 @@ import { chromium, type Page } from "playwright-core";
 import en from "../../src/i18n/en.json";
 import km from "../../src/i18n/km.json";
 import { TB_SYMPTOMS, tbSymptomModule } from "../../src/domain/modules/tb-symptom/definition";
+import { SYMPTOM_STARTERS } from "../../src/domain/modules/symptomStarters";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3100";
 const SHOTS = process.env.SHOTS_DIR ?? "";
@@ -36,10 +37,28 @@ async function run(page: Page, lang: "en" | "km", t: Dict, yes: string[]) {
   await page.getByRole("button", { name: t.check.continue }).click();
   await page.getByRole("heading", { name: t.check.chooseTitle }).waitFor();
   for (const box of await page.getByRole("checkbox").all()) if (await box.isChecked()) await box.uncheck();
-  await page.getByRole("checkbox", { name: tbSymptomModule.title[lang] }).check();
+  const coughStarter = SYMPTOM_STARTERS.find((starter) => starter.id === "tb_cough");
+  if (!coughStarter) throw new Error("Missing TB cough starter");
+  const starterButton = page.getByRole("button", { name: coughStarter.label[lang] });
+  await starterButton.click();
+  const starterMetrics = await starterButton.evaluate((element) => {
+    const text = element.querySelector("span");
+    const style = text ? getComputedStyle(text) : null;
+    return {
+      height: element.getBoundingClientRect().height,
+      fontSize: style ? Number.parseFloat(style.fontSize) : 0,
+      lineHeight: style ? Number.parseFloat(style.lineHeight) : 0,
+    };
+  });
+  if (starterMetrics.height < 44) throw new Error(`${lang}: symptom starter tap target is under 44px`);
+  if (lang === "km" && starterMetrics.lineHeight < starterMetrics.fontSize * 1.4) {
+    throw new Error("km: symptom starter text line-height is too small");
+  }
+  const tbCheckbox = page.getByRole("checkbox", { name: tbSymptomModule.title[lang] });
+  if (!await tbCheckbox.isChecked()) throw new Error(`${lang}: TB starter did not pre-select the TB screening`);
   await page.getByRole("button", { name: t.check.continue }).click();
 
-  await page.getByRole("heading", { name: t.check.questionsTitle }).waitFor();
+  await page.getByRole("progressbar", { name: t.check.questionsTitle }).waitFor();
   // One question per screen; the 2-week follow-up only appears after cough = yes.
   for (const q of tbSymptomModule.questions) {
     if (q.id === "tbCoughLong" && !yes.includes("tbCough")) continue;

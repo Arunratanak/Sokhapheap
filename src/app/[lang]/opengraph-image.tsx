@@ -10,7 +10,7 @@ export default function OgImage() {
       <div
         style={{
           width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "center",
-          padding: 80, background: "#0e0d0b", color: "#f3eee3", fontFamily: "sans-serif", borderLeft: "16px solid #c9a24a",
+          padding: 80, background: "#1f241d", color: "#f3eee3", fontFamily: "sans-serif", borderLeft: "16px solid #c9a24a",
         }}
       >
         <div style={{ fontSize: 40, color: "#c9a24a", display: "flex" }}>SokhaPheap</div>

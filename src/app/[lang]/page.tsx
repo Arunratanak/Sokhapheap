@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowRight, CircleCheck, Lock } from "lucide-react";
+import { ArrowRight, CircleCheck } from "lucide-react";
 import { fmt, formatNumber, getDictionary, hasLocale } from "@/i18n";
 import { visibleModules } from "@/domain/modules/registry";
 import { homeStats } from "@/server/insights/data";
@@ -42,14 +42,16 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
     kind: "risk",
     title: X.risk.title,
     subtitle: fmt(X.risk.subtitle, { n: num(risk.screenings) }),
+    badge: X.risk.badge,
+    riskBadge: X.risk.riskBadge,
+    riskLevels: { low: X.risk.low, moderate: X.risk.moderate, high: X.risk.high },
     percent: risk.heartPercent,
     percentText: `${num(risk.heartPercent)}%`,
     caption: X.risk.heartCaption,
-    band: X.risk.low,
     tiles: [
       { tone: tone(risk.diabetes.urgency), icon: "diabetes", label: X.risk.diabetes, status: X.risk.diabetesStatus },
-      { tone: tone(risk.bp.urgency), icon: "bp", label: X.risk.bp, value: `${num(risk.bp.sbp)}/${num(risk.bp.dbp)}`, status: X.risk.bpStatus, next: X.risk.bpNext },
-      { tone: tone(risk.tb.urgency), icon: "tb", label: X.risk.tb, value: X.risk.tbValue, status: X.risk.tbStatus, next: X.risk.tbNext },
+      { tone: tone(risk.bp.urgency), icon: "bp", label: X.risk.bp, value: `${num(risk.bp.sbp)}/${num(risk.bp.dbp)}`, status: X.risk.bpStatus },
+      { tone: tone(risk.tb.urgency), icon: "tb", label: X.risk.tb, value: X.risk.tbValue, status: X.risk.tbStatus },
     ],
     next: { text: fmt(X.risk.next, { km: num(risk.nearestHealthCentreKm ?? 0) }), href: `${base}/map?type=health_centre` },
   };
@@ -58,25 +60,30 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
     kind: "lab",
     title: X.lab.title,
     subtitle: fmt(X.lab.subtitle, { n: num(lab.length) }),
+    badge: X.lab.badge,
     rows: lab.map((r) => ({
       tone: r.flag === "normal" ? "ok" : "caution",
       name: X.lab[r.key].name,
       value: `${r.value} ${r.unit}`,
-      note: X.lab[r.key].note,
-      pill: t.lab.flags[r.flag],
+      pill: r.flag === "normal" ? X.lab.normal : X.lab.high,
     })),
   };
   const dist = distanceExample();
+  const peopleCount = new Intl.NumberFormat(lang === "km" ? "km-KH" : "en-US", {
+    notation: "compact",
+    maximumFractionDigits: 2,
+  }).format(dist.peopleOver10km);
   const dataVisual: HeroVisualData = {
     kind: "data",
-    title: X.data.title,
+    title: fmt(X.data.title, { province: dist.province }),
     subtitle: fmt(X.data.subtitle, { province: dist.province }),
-    highlight: fmt(X.data.highlight, { district: dist.top.name, km: num(dist.top.km) }),
+    seriesLabel: X.data.seriesLabel,
     chartLabel: fmt(X.data.chartLabel, { province: dist.province, district: dist.top.name, km: num(dist.top.km) }),
+    chartHint: X.data.chartHint,
     bars: dist.bars.map((b) => ({ name: b.name, label: b.name.split(" ")[0], km: b.km, kmText: `${num(b.km)} km`, top: b.name === dist.top.name })),
     stats: [
       { value: formatCount(dist.communes, lang), label: X.data.communes },
-      { value: formatCount(dist.peopleOver10km, lang), label: X.data.people },
+      { value: peopleCount, label: X.data.people },
       { value: formatCount(dist.datasets, lang), label: X.data.datasets },
     ],
   };
@@ -146,14 +153,10 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
         {/* 1. Hero carousel (sits under the transparent navbar) */}
         <div className="relative -mt-16 overflow-hidden pt-16">
           <HeroCarousel slides={slides} labels={L.carousel} lang={lang} />
-          <p className="mx-auto flex w-full max-w-6xl items-center gap-2 px-5 pb-10 text-caption text-secondary sm:px-8">
-            <Lock aria-hidden size={16} className="shrink-0" />
-            {t.home.privacy}
-          </p>
         </div>
 
         {/* 2. Problem → solution */}
-        <Section id="problem" tone="tinted">
+        <Section id="problem" tone="paper">
           <div className="grid items-start gap-10 lg:grid-cols-2 lg:gap-16">
             <Reveal>
               <RevealItem>
@@ -250,7 +253,7 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
           id="how"
           eyebrow={L.how.eyebrow}
           title={L.how.title}
-          tone="tinted"
+          tone="paper"
         >
           <Reveal
             as="ol"
@@ -307,7 +310,7 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
           eyebrow={L.team.eyebrow}
           title={fmt(L.team.title, { app })}
           intro={L.team.body}
-          tone="tinted"
+          tone="paper"
         >
           <TeamGrid lang={lang} />
         </Section>

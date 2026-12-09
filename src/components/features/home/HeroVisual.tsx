@@ -1,168 +1,236 @@
+import { useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Droplet, Gauge, Wind } from "lucide-react";
-import { IconHealthCheck, IconLabTube, IconTempleData } from "@/components/ui/BrandIcons";
-import { StatusChip, StatusIcon, statusText, type Status } from "@/components/ui/Status";
+import { ArrowRight, Droplet, Gauge, Info, Wind } from "lucide-react";
+import { Card } from "@/components/ui/Card";
+import { Badge } from "@/components/ui/Badge";
+import { Separator } from "@/components/ui/Separator";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/Tooltip";
 
-/**
- * Example "product" cards for the hero slides. All values come from src/server/data/heroExamples.ts, which computes them
- * with the app's real scoring, lab and open-data logic (see heroExamples.test.ts). Status is always shown by
- * colour + icon + word, never colour alone. Cards stay neutral; status colour only on chips, icons and markers.
- */
 export type Tone = "ok" | "caution" | "danger";
 export type HeroVisualData =
   | {
       kind: "risk";
       title: string;
       subtitle: string;
+      badge: string;
+      riskBadge: string;
+      riskLevels: { low: string; moderate: string; high: string };
       percent: number;
       percentText: string;
       caption: string;
-      band: string;
-      tiles: { tone: Tone; icon: "diabetes" | "bp" | "tb"; label: string; value?: string; status: string; next?: string }[];
+      tiles: { tone: Tone; icon: "diabetes" | "bp" | "tb"; label: string; value?: string; status: string }[];
       next: { text: string; href: string };
     }
-  | { kind: "lab"; title: string; subtitle: string; rows: { tone: Tone; name: string; value: string; note: string; pill: string }[] }
+  | { kind: "lab"; title: string; subtitle: string; badge: string; rows: { tone: Tone; name: string; value: string; pill: string }[] }
   | {
       kind: "data";
       title: string;
       subtitle: string;
-      highlight: string;
+      seriesLabel: string;
       chartLabel: string;
+      chartHint: string;
       bars: { label: string; name: string; kmText: string; km: number; top: boolean }[];
       stats: { value: string; label: string }[];
     };
 
-const STATUS: Record<Tone, Status> = { ok: "normal", caution: "borderline", danger: "out" };
 const TILE_ICON = { diabetes: Droplet, bp: Gauge, tb: Wind } as const;
+const TONE_CLASS: Record<Tone, string> = {
+  ok: "text-emerald-800",
+  caution: "text-amber-900",
+  danger: "text-[#A3442F]",
+};
 
 export function HeroVisual({ data, active = true }: { data: HeroVisualData; active?: boolean }) {
-  const HeaderIcon = data.kind === "risk" ? IconHealthCheck : data.kind === "lab" ? IconLabTube : IconTempleData;
   return (
     <div className="mx-auto w-full max-w-md select-none lg:max-w-none">
-      <div className="card p-5">
-        <div className="mb-4 flex items-center gap-3">
-          <span aria-hidden className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-surface-2 text-secondary">
-            <HeaderIcon size={20} />
-          </span>
+      <Card className="overflow-hidden rounded-2xl border-[#E2DDD2] bg-white p-5 text-[#18181B] shadow-none sm:p-6">
+        <div className="mb-4 flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-label font-semibold">{data.title}</p>
-            <p className="text-caption text-secondary">{data.subtitle}</p>
+            <p className="text-label font-semibold text-[#18181B]">{data.title}</p>
+            {data.kind === "data" && <p className="mt-1 text-caption text-[#57534E]">{data.subtitle}</p>}
           </div>
+          {data.kind === "risk" && <Badge className="shrink-0">{data.badge}</Badge>}
+          {data.kind === "lab" && <Badge className="shrink-0">{data.badge}</Badge>}
         </div>
-        {data.kind === "risk" && <RiskCard d={data} />}
-        {data.kind === "lab" && <LabCard d={data} />}
-        {data.kind === "data" && <DataCard d={data} active={active} />}
-      </div>
+        <Separator className="mb-4" />
+        {data.kind === "risk" && <RiskCard data={data} />}
+        {data.kind === "lab" && <LabCard data={data} />}
+        {data.kind === "data" && <DataCard data={data} active={active} />}
+      </Card>
     </div>
   );
 }
 
-function RiskCard({ d }: { d: Extract<HeroVisualData, { kind: "risk" }> }) {
+function RiskCard({ data }: { data: Extract<HeroVisualData, { kind: "risk" }> }) {
   return (
-    <div className="flex flex-col gap-3">
-      <div className="rounded-xl bg-surface-2 p-4">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="text-display font-semibold tabular-nums">{d.percentText}</p>
-            <p className="mt-1 text-caption text-secondary">{d.caption}</p>
-          </div>
-          <StatusChip look={{ status: "normal" }} label={d.band} className="shrink-0" />
+    <div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-4xl font-bold tracking-tight tabular-nums text-[#18181B]">{data.percentText}</p>
+          <p className="mt-1 text-caption tabular-nums text-[#57534E]">{data.caption}</p>
         </div>
-        <div aria-hidden className="mt-3 h-1.5 overflow-hidden rounded-full bg-surface-3">
-          <div className="h-full rounded-full bg-status-normal" style={{ width: `${Math.max(d.percent, 2)}%` }} />
+        <Badge variant="normal" className="text-caption tabular-nums">{data.riskBadge}</Badge>
+      </div>
+
+      <div
+        role="img"
+        aria-label={`${data.percentText} ${data.riskBadge}`}
+        className="mt-5"
+      >
+        <div className="relative">
+          <div className="flex h-2.5 gap-1 overflow-hidden rounded-full">
+            <span className="flex-[5] bg-emerald-700" />
+            <span className="flex-[15] bg-amber-600" />
+            <span className="flex-[10] bg-[#A3442F]" />
+          </div>
+          <span
+            aria-hidden
+            className="absolute -top-1.5 size-[22px] -translate-x-1/2 rounded-full border-[3px] border-white bg-[#1F241D] ring-1 ring-[#1F241D]"
+            style={{ left: `${Math.min(98, Math.max(2, (data.percent / 30) * 100))}%` }}
+          />
+        </div>
+        <div className="mt-2 flex text-micro font-medium text-[#57534E]">
+          <span className="flex-[5]">{data.riskLevels.low}</span>
+          <span className="flex-[15] text-center">{data.riskLevels.moderate}</span>
+          <span className="flex-[10] text-right">{data.riskLevels.high}</span>
         </div>
       </div>
-      <ul className="grid grid-cols-3 gap-2">
-        {d.tiles.map((tile) => {
-          const status = STATUS[tile.tone];
+
+      <ul className="mt-5 grid grid-cols-3 divide-x divide-[#E2DDD2] rounded-lg border border-[#E2DDD2]">
+        {data.tiles.map((tile) => {
           const Icon = TILE_ICON[tile.icon];
           return (
-            <li key={tile.label} className="flex flex-col gap-1 rounded-xl bg-surface-2 p-3 text-caption wrap-normal">
-              {/* wrap-normal: break between words only (a word is never split mid-way in these narrow tiles) */}
-              <span className="flex items-center gap-1 font-medium text-secondary">
-                <Icon aria-hidden size={14} className="shrink-0" />
+            <li key={tile.label} className="flex min-w-0 flex-col gap-2 px-2.5 py-3 sm:px-3">
+              <span className="flex items-start gap-1.5 text-micro font-medium leading-4 text-[#57534E]">
+                <Icon aria-hidden size={14} className="mt-0.5 shrink-0" />
                 <span>{tile.label}</span>
               </span>
-              {tile.value && <span className="text-label font-semibold tabular-nums">{tile.value}</span>}
-              <span className={`mt-auto inline-flex items-center gap-1 font-medium ${statusText(status)}`}>
-                <StatusIcon look={{ status }} className="shrink-0" />
-                {tile.status}
-              </span>
-              {tile.next && <span className="text-secondary">{tile.next}</span>}
+              {tile.value && <span className="text-label font-semibold tabular-nums text-[#18181B]">{tile.value}</span>}
+              <span className={`mt-auto text-micro font-semibold leading-4 ${TONE_CLASS[tile.tone]}`}>{tile.status}</span>
             </li>
           );
         })}
       </ul>
-      <Link href={d.next.href} className="inline-flex items-center gap-1 self-start rounded-lg text-label font-medium text-gold hover:underline">
-        {d.next.text}
+
+      <Separator className="my-4" />
+      <Link href={data.next.href} className="inline-flex items-center gap-1.5 text-label font-semibold text-[#705D28] hover:underline">
+        {data.next.text}
         <ArrowRight aria-hidden size={16} />
       </Link>
     </div>
   );
 }
 
-function LabCard({ d }: { d: Extract<HeroVisualData, { kind: "lab" }> }) {
+function LabCard({ data }: { data: Extract<HeroVisualData, { kind: "lab" }> }) {
   return (
-    <ul className="flex flex-col gap-2">
-      {d.rows.map((r) => (
-        <li key={r.name} className="flex items-start gap-3 rounded-xl bg-surface-2 px-3 py-3">
-          <div className="min-w-0 flex-1">
-            <p className="text-label font-semibold">
-              {r.name} · <span className="tabular-nums">{r.value}</span>
-            </p>
-            <p className="text-caption text-secondary">{r.note}</p>
-          </div>
-          <StatusChip look={{ status: STATUS[r.tone] }} label={r.pill} className="shrink-0" />
+    <ul className="divide-y divide-[#E2DDD2]">
+      {data.rows.map((row) => (
+        <li
+          key={row.name}
+          className={`grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 border-l-2 py-3 pl-3 ${
+            row.tone === "caution" ? "border-l-amber-600 bg-[#FFFBF2]" : "border-l-transparent"
+          }`}
+        >
+          <span className="min-w-0 text-caption font-semibold leading-5 tabular-nums text-[#18181B]">{row.name}</span>
+          <span className="whitespace-nowrap text-caption font-semibold tabular-nums text-[#18181B]">{row.value}</span>
+          <Badge variant={row.tone === "caution" ? "caution" : "normal"} className="whitespace-nowrap tabular-nums">
+            {row.pill}
+          </Badge>
         </li>
       ))}
     </ul>
   );
 }
 
-function DataCard({ d, active }: { d: Extract<HeroVisualData, { kind: "data" }>; active: boolean }) {
-  const max = Math.max(...d.bars.map((b) => b.km));
+function DataCard({ data, active }: { data: Extract<HeroVisualData, { kind: "data" }>; active: boolean }) {
+  const initialIndex = Math.max(0, data.bars.findIndex((bar) => bar.top));
+  const [selectedIndex, setSelectedIndex] = useState(initialIndex);
+  const selected = data.bars[selectedIndex] ?? data.bars[initialIndex];
+  const max = Math.max(1, ...data.bars.map((bar) => bar.km));
+
   return (
-    <div className="flex flex-col gap-3">
-      <figure aria-label={d.chartLabel} className="rounded-xl bg-surface-2 p-3">
-        <figcaption className="mb-2 inline-flex items-center gap-2 text-caption font-medium">
-          <span aria-hidden className="h-2.5 w-2.5 rounded-full bg-gold" />
-          {d.highlight}
-          <span className="sr-only"> — {d.chartLabel}</span>
+    <div>
+      <figure aria-label={data.chartLabel}>
+        <figcaption className="mb-3 flex items-start justify-between gap-2">
+          <p className="text-micro font-medium text-[#57534E]">{data.seriesLabel}</p>
+          <div className="flex min-w-0 items-start gap-1">
+            {selected && (
+              <p aria-live="polite" className="pt-1 text-right text-caption font-bold tabular-nums text-[#705D28]">
+                {selected.name} · {selected.kmText}
+              </p>
+            )}
+          <TooltipProvider delayDuration={250}>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={data.chartHint}
+                  className="inline-flex size-8 shrink-0 items-center justify-center rounded-full text-[#57534E] hover:bg-[#F7F5F0] hover:text-[#1F241D] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#705D28]"
+                >
+                  <Info aria-hidden size={16} />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>{data.chartHint}</TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+          </div>
         </figcaption>
-        <ul className="flex h-36 items-end gap-1.5">
-          {d.bars.map((b, i) => (
-            <li
-              key={b.name}
-              tabIndex={0}
-              aria-label={`${b.name}: ${b.kmText}`}
-              className="group relative flex h-full flex-1 flex-col items-center justify-end gap-1 rounded-lg"
-            >
-              {/* tooltip on hover / keyboard focus */}
-              <span
-                aria-hidden
-                className="pointer-events-none absolute bottom-full z-10 mb-1 rounded-lg border border-border bg-surface-1 px-2 py-1 text-micro whitespace-nowrap opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus:opacity-100"
-              >
-                {b.name} · {b.kmText}
-              </span>
-              <span
-                aria-hidden
-                className={`w-full rounded-t-lg transition-[height] duration-300 ease-enter ${b.top ? "bg-gold" : "bg-surface-3"}`}
-                style={{
-                  height: active ? `${(b.km / max) * 82}%` : "0%",
-                  transitionDelay: active ? `${i * 30}ms` : "0ms",
-                }}
-              />
-              <span aria-hidden className="w-full truncate text-center text-micro text-secondary">{b.label}</span>
-            </li>
-          ))}
+
+        <ul className="grid h-36 grid-cols-7 items-end gap-1">
+          {data.bars.map((bar, index) => {
+            const isSelected = index === selectedIndex;
+            const height = Math.max(8, (bar.km / max) * 82);
+            return (
+              <li key={bar.name} className="h-full min-w-0">
+                <button
+                  type="button"
+                  aria-label={`${bar.name}: ${bar.kmText}`}
+                  aria-pressed={isSelected}
+                  onMouseEnter={() => setSelectedIndex(index)}
+                  onMouseLeave={() => setSelectedIndex(initialIndex)}
+                  onFocus={() => setSelectedIndex(index)}
+                  onBlur={() => setSelectedIndex(initialIndex)}
+                  className="group flex h-full w-full flex-col items-center justify-end rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#705D28]"
+                >
+                  <span className="relative flex w-full flex-1 items-end justify-center">
+                    {isSelected && (
+                      <span
+                        aria-hidden
+                        className="absolute z-10 whitespace-nowrap text-micro font-bold tabular-nums text-[#1F241D]"
+                        style={{ bottom: `calc(${height}% + 3px)` }}
+                      >
+                        {bar.kmText}
+                      </span>
+                    )}
+                    <span
+                      aria-hidden
+                      className={`w-full rounded-t-sm transition-[height,background-color] duration-300 ease-enter ${
+                        isSelected ? "bg-[#705D28]" : "bg-[#E5E0D5] group-hover:bg-[#D8D1C2]"
+                      }`}
+                      style={{ height: active ? `${height}%` : "0%", transitionDelay: active ? `${index * 25}ms` : "0ms" }}
+                    />
+                  </span>
+                  <span
+                    aria-hidden
+                    className={`h-6 w-full truncate pt-1 text-center text-micro ${
+                      isSelected ? "font-bold text-[#1F241D]" : "font-medium text-[#57534E]"
+                    }`}
+                  >
+                    {bar.label}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
         </ul>
       </figure>
-      {/* Phones: one row per stat (number + label side by side); wider screens: three columns. */}
-      <ul className="grid gap-2 sm:grid-cols-3">
-        {d.stats.map((s) => (
-          <li key={s.label} className="flex items-baseline gap-2 rounded-xl border border-border p-3 sm:flex-col sm:items-start sm:gap-0">
-            <span className="shrink-0 text-h3 font-semibold whitespace-nowrap tabular-nums">{s.value}</span>
-            <span className="text-caption text-secondary">{s.label}</span>
+
+      <Separator className="my-4" />
+      <ul className="grid grid-cols-3 divide-x divide-[#E2DDD2]">
+        {data.stats.map((stat) => (
+          <li key={stat.label} className="min-w-0 px-2 first:pl-0 last:pr-0">
+            <p className="text-h3 font-bold tracking-tight tabular-nums text-[#18181B]">{stat.value}</p>
+            <p className="mt-1 text-micro leading-4 tabular-nums text-[#57534E]">{stat.label}</p>
           </li>
         ))}
       </ul>

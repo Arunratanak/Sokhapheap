@@ -53,7 +53,7 @@ export async function generateMetadata({
 
 export const viewport = {
   // Dark is the default theme (DESIGN.md §3, §13).
-  themeColor: "#0e0d0b",
+  themeColor: "#1f241d",
   width: "device-width",
   initialScale: 1,
 };

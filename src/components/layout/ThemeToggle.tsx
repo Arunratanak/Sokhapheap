@@ -5,8 +5,8 @@ import { Moon, Sun } from "lucide-react";
 export const THEME_KEY = "sokhapheap-theme";
 
 /**
- * Inline script for <head>: applies the saved theme before the first paint, so there is no flash of the
- * wrong theme. Dark is the default (DESIGN.md §3); light is the person's own choice.
+ * Inline script for <head>: applies the saved palette before the first paint, so there is no flash of the
+ * wrong theme. Charcoal is the default; golden yellow is the person's alternate choice.
  * See node_modules/next/dist/docs/01-app/02-guides/preventing-flash-before-hydration.md.
  */
 export const THEME_SCRIPT = `(function(){try{var t=localStorage.getItem("${THEME_KEY}");if(t!=="light"&&t!=="dark"){t="dark"}document.documentElement.setAttribute("data-theme",t)}catch(e){}})()`;

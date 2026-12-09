@@ -4,26 +4,27 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 /* ------------------------------------------------------------------ design tokens (DESIGN.md §3–§5)
-   Dark (default): warm near-black with gold. Light: cream with a darker gold that passes AA on cream.
-   Gold is the brand and action colour only. Health status uses the muted status palette, always with
-   an icon and a word (never colour alone). Components use the semantic names below, never raw hex. */
+   Charcoal (default) and warm brown use the same high-contrast editorial palette. Gold is the brand and
+   action colour only. Health status uses the status palette, always with a word, never colour alone. */
 :root,
 [data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0e0d0b;
-  --surface-1: #16140f;
-  --surface-2: #1e1b15;
-  --surface-3: #272319;
-  --border: #2e2920;
-  --border-strong: #3d372b;
+  --hero-background: #1f241d;
+  --hero-spotlight: #3b4435;
+  --bg: var(--hero-background);
+  --surface-1: #272c24;
+  --surface-2: #30362d;
+  --surface-3: #3b4137;
+  --border: #454b40;
+  --border-strong: #555c4e;
   --text-primary: #f3eee3;
-  --text-secondary: #a8a091;
-  --text-tertiary: #6f685c;
+  --text-secondary: #bdb7a9;
+  --text-tertiary: #8f8a7b;
   --gold: #c9a24a;
-  --gold-hover: #d9b865;
-  --gold-muted: #8a7034;
+  --gold-hover: #d8b65f;
+  --gold-muted: #8e7438;
   --gold-subtle: rgb(201 162 74 / 0.1);
-  --on-gold: #0e0d0b;
+  --on-gold: #1f241d;
 
   --status-normal: #7fb89a;
   --status-borderline: #d9925a;
@@ -38,19 +39,21 @@
 
 [data-theme="light"] {
   color-scheme: light;
-  --bg: #faf7f0;
+  --hero-background: #ffc124;
+  --hero-spotlight: #fff0ad;
+  --bg: var(--hero-background);
   --surface-1: #ffffff;
-  --surface-2: #f3eee3;
-  --surface-3: #e9e2d3;
-  --border: #e4dccb;
-  --border-strong: #cfc4ae;
-  --text-primary: #1c1a16;
-  --text-secondary: #5e574b;
-  --text-tertiary: #8d8576;
-  --gold: #7a5e1c;
-  --gold-hover: #664e15;
-  --gold-muted: #a88a45;
-  --gold-subtle: rgb(122 94 28 / 0.08);
+  --surface-2: #fff8e6;
+  --surface-3: #f2dfad;
+  --border: #e2ddd2;
+  --border-strong: #cfc7b9;
+  --text-primary: #18181b;
+  --text-secondary: #57534e;
+  --text-tertiary: #78716c;
+  --gold: #705d28;
+  --gold-hover: #5b4b1f;
+  --gold-muted: #705d28;
+  --gold-subtle: rgb(112 93 40 / 0.1);
   --on-gold: #ffffff;
 
   --status-normal: #2f7a55;
@@ -60,8 +63,46 @@
   --status-borderline-subtle: rgb(163 86 31 / 0.08);
   --status-out-subtle: rgb(178 59 51 / 0.08);
 
-  --elev: 0 1px 2px rgb(28 26 22 / 0.06), 0 4px 12px rgb(28 26 22 / 0.04);
+  --elev: 0 1px 2px rgb(24 24 27 / 0.06), 0 4px 12px rgb(24 24 27 / 0.04);
   --scrim: rgb(28 26 22 / 0.3);
+}
+
+.hero-spotlight {
+  background: radial-gradient(
+    560px circle at var(--hero-spotlight-x, 50%) var(--hero-spotlight-y, 50%),
+    var(--hero-spotlight),
+    transparent 70%
+  );
+}
+
+.section-paper {
+  color-scheme: light;
+  --bg: #ffffff;
+  --surface-1: #ffffff;
+  --surface-2: #f7f5f0;
+  --surface-3: #e5e0d5;
+  --border: #e2ddd2;
+  --border-strong: #cfc7b9;
+  --text-primary: #18181b;
+  --text-secondary: #57534e;
+  --text-tertiary: #78716c;
+  --gold: #705d28;
+  --gold-hover: #5b4b1f;
+  --gold-muted: #705d28;
+  --gold-subtle: rgb(112 93 40 / 0.1);
+  --on-gold: #ffffff;
+  --status-normal: #2f7a55;
+  --status-borderline: #a3561f;
+  --status-out: #b23b33;
+  --status-normal-subtle: rgb(47 122 85 / 0.08);
+  --status-borderline-subtle: rgb(163 86 31 / 0.08);
+  --status-out-subtle: rgb(178 59 51 / 0.08);
+  --elev: none;
+  --scrim: rgb(28 26 22 / 0.3);
+  background-color: var(--hero-background);
+  background-image: none;
+  border: 0;
+  color: var(--text-primary);
 }
 
 /* Older token names, kept so every existing screen picks up the new palette. Result colours map onto the
@@ -385,14 +426,16 @@ main:has(> .page-full) {
   }
 }
 
-/* Printable screening plan: one A4 page, without the site header and footer. Always the light tokens. */
+/* Printable screening plan: one A4 page, without the site header and footer. Always paper-white. */
 @media print {
   @page {
     size: A4;
     margin: 12mm;
   }
-  [data-theme="dark"] {
+  [data-theme="dark"],
+  [data-theme="light"] {
     color-scheme: light;
+    --hero-background: #ffffff;
     --bg: #ffffff;
     --surface-1: #ffffff;
     --surface-2: #f3eee3;

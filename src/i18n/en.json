@@ -37,7 +37,6 @@
     "explainLabHint": "Take a photo of your blood test and we'll explain it simply",
     "findCare": "Find a health facility",
     "findCareHint": "Hospitals, health centres and clinics near you",
-    "privacy": "We don't store your name, phone number or photos.",
     "telegram": "Also on Telegram",
     "insights": "Open Data Insights",
     "insightsHint": "Where people are furthest from care, from Cambodian open data",
@@ -769,10 +768,10 @@
     "closeMenu": "Close menu",
     "skip": "Skip to content",
     "main": "Main",
-    "toDark": "Switch to dark theme",
-    "toLight": "Switch to light theme",
+    "toDark": "Switch to charcoal theme",
+    "toLight": "Switch to golden theme",
     "language": "Language",
-    "theme": "Light or dark",
+    "theme": "Color theme",
     "account": "My records",
     "login": "Log in"
   },
@@ -886,34 +885,41 @@
     },
     "examples": {
       "risk": {
-        "title": "Example result · Dara, 45, Phnom Penh",
+        "title": "Dara, 45 · Phnom Penh",
         "subtitle": "{n} screenings · example",
+        "badge": "Example",
+        "riskBadge": "Low 10-yr CVD risk",
         "heartCaption": "10-year risk of heart attack or stroke",
         "low": "Low",
+        "moderate": "Moderate",
+        "high": "High",
         "diabetes": "Diabetes",
         "diabetesStatus": "Low risk",
         "bp": "Blood pressure",
-        "bpStatus": "High reading",
+        "bpStatus": "High · Recheck",
         "bpNext": "Recheck on another day",
-        "tb": "TB symptoms",
+        "tb": "TB screen",
         "tbValue": "Cough",
-        "tbStatus": "Get tested",
+        "tbStatus": "Test advised",
         "tbNext": "Get a TB test at a health centre",
-        "next": "Next step: nearest health centre · {km} km"
+        "next": "Nearest health centre: {km} km"
       },
       "lab": {
-        "title": "Example lab report",
+        "title": "Lab Report Summary",
         "subtitle": "{n} results explained · ភាសាខ្មែរ / English",
+        "badge": "ភាសាខ្មែរ / EN",
+        "normal": "Normal",
+        "high": "High (>200)",
         "glucose": {
-          "name": "Blood sugar (fasting)",
+          "name": "Fasting blood sugar",
           "note": "Your blood sugar is in the normal range."
         },
         "cholesterol": {
-          "name": "Cholesterol (total)",
+          "name": "Total cholesterol",
           "note": "Above the healthy range (under 200 mg/dL). Ask your doctor about diet and a recheck."
         },
         "hba1c": {
-          "name": "HbA1c (3-month blood sugar)",
+          "name": "HbA1c (3-month)",
           "note": "Your long-term blood sugar is in the normal range."
         },
         "creatinine": {
@@ -922,13 +928,14 @@
         }
       },
       "data": {
-        "title": "Distance to nearest health centre",
-        "subtitle": "Average by district · {province} · straight-line km",
-        "highlight": "{district} · {km} km",
+        "title": "Health Centre Distance — {province}",
+        "subtitle": "Population-weighted mean · straight-line km",
+        "seriesLabel": "Average distance by district",
+        "chartHint": "Hover or focus a bar to inspect its district distance.",
         "chartLabel": "Bar chart: in {province}, {district} has the longest average distance to a health centre, {km} km.",
-        "communes": "communes analysed",
-        "people": "people live in communes more than 10 km from a health centre",
-        "datasets": "open datasets · HDX, WorldPop, OpenStreetMap"
+        "communes": "Communes mapped",
+        "people": "People >10 km from care",
+        "datasets": "Open datasets (HDX, WorldPop, OSM)"
       }
     }
   },
